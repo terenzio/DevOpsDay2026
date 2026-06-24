@@ -1,0 +1,74 @@
+name: Document Management Authorization Tests
+model_file: ./authorization-model-mcp-guide.fga
+
+tuples:
+  # Organization membership
+  - user: user:eve
+    relation: member
+    object: organization:acme
+
+  # Folder & document hierarchy
+  - user: folder:company
+    relation: parent
+    object: folder:product
+  - user: folder:product
+    relation: parent
+    object: document:roadmap
+
+  # Ownership & direct assignments
+  - user: user:alice
+    relation: owner
+    object: folder:company
+  - user: user:charlie
+    relation: editor
+    object: folder:product
+  - user: organization:acme#member
+    relation: viewer
+    object: folder:product
+
+  # Wildcard public document
+  - user: user:*
+    relation: viewer
+    object: document:public-memo
+
+tests:
+  - name: Owner of top folder gets can_view/edit/delete via parent chain, but not can_share (share requires direct owner tuple)
+    check:
+      - user: user:alice
+        object: document:roadmap
+        assertions:
+          can_view: true
+          can_edit: true
+          can_delete: true
+          can_share: false
+  - name: Org member inherits viewer via folder parent (TupleToUserset across types)
+    check:
+      - user: user:eve
+        object: document:roadmap
+        assertions:
+          can_view: true
+          can_edit: false
+          can_share: false
+  - name: Direct editor on parent folder cascades can_edit and can_delete to child doc
+    check:
+      - user: user:charlie
+        object: document:roadmap
+        assertions:
+          can_edit: true
+          can_delete: true
+          can_share: false
+  - name: Wildcard grants can_view publicly but not can_edit
+    check:
+      - user: user:randomstranger
+        object: document:public-memo
+        assertions:
+          can_view: true
+          can_edit: false
+  - name: list_objects — which documents can alice view
+    list_objects:
+      - user: user:alice
+        type: document
+        assertions:
+          can_view:
+            - document:roadmap
+            - document:public-memo
